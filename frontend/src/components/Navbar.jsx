@@ -32,6 +32,10 @@ const Navbar = () => {
           <>
             {user.role === 'Librarian' && (
               <>
+                <Link to="/dashboard" className="hover:underline">
+                  Dashboard
+                </Link>
+
                 <Link to="/books" className="hover:underline">
                   Catalogue
                 </Link>

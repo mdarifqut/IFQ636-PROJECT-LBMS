@@ -8,6 +8,7 @@ import Profile from './pages/Profile';
 import BookManagement from './pages/BookManagement';
 import RequestBook from './pages/RequestBook';
 import BorrowingManagement from './pages/BorrowingManagement';
+import Dashboard from './pages/Dashboard';
 
 function App() {
   return (
@@ -32,6 +33,10 @@ function App() {
         <Route
           path="/borrowing-management"
           element={<BorrowingManagement />}
+        />
+        <Route
+          path="/dashboard"
+          element={<Dashboard />}
         />
       </Routes>
     </Router>
