@@ -16,7 +16,9 @@ app.use('/api/books', require('./routes/bookRoutes'));
 app.use('/api/borrowing', require('./routes/borrowingRoutes'));
 app.use('/api/dashboard', require('./routes/dashboardRoutes'));
 
+app.use('/api/extension-requests', require('./routes/extensionRoutes'));
 //app.use('/api/tasks', require('./routes/taskRoutes'));
+
 
 // Export the app object for testing
 if (require.main === module) {
