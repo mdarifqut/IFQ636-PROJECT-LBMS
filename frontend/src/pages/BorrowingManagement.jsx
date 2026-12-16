@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import axiosInstance from '../axiosConfig';
+import ExtensionRequests from '../components/ExtensionRequests';
 
 const BorrowingManagement = () => {
   const { user } = useAuth();
@@ -345,6 +346,8 @@ const BorrowingManagement = () => {
           </div>
         </div>
       )}
+
+      <ExtensionRequests onChange={fetchRequests} />
     </div>
   );
 };
