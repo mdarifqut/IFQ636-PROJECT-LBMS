@@ -131,3 +131,84 @@ describe('LBMS-55 extensionRequestController', () => {
         });
     });
 });
+
+const READER = { _id: 'reader1', role: 'Reader' };
+
+describe('LBMS-53 extensionRequestController reader routes', () => {
+    afterEach(() => sinon.restore());
+
+    describe('requestExtension', () => {
+        it('returns 201 and passes the borrowing ID and reader ID to the service', async () => {
+            const create = sinon.stub(controller.readerService, 'requestExtension')
+                .resolves({ _id: 'r1', status: 'Pending' });
+            const res = fakeRes();
+
+            await controller.requestExtension({ body: { borrowingId: 'loan1' }, user: READER }, res);
+
+            expect(create.calledWith('loan1', 'reader1')).to.equal(true);
+            expect(res.status.calledWith(201)).to.equal(true);
+            expect(res.json.firstCall.args[0]).to.deep.equal({
+                message: 'Extension requested',
+                extensionRequest: { _id: 'r1', status: 'Pending' }
+            });
+        });
+
+        it('copes with a missing body', async () => {
+            const create = sinon.stub(controller.readerService, 'requestExtension')
+                .rejects(new ExtensionRequestError(400, 'Invalid borrowing ID'));
+            const res = fakeRes();
+
+            await controller.requestExtension({ user: READER }, res);
+
+            expect(create.calledWith(undefined, 'reader1')).to.equal(true);
+            expect(res.status.calledWith(400)).to.equal(true);
+        });
+
+        it('returns 403 for another reader loan', async () => {
+            sinon.stub(controller.readerService, 'requestExtension')
+                .rejects(new ExtensionRequestError(403, 'You can only request an extension for your own loan'));
+            const res = fakeRes();
+
+            await controller.requestExtension({ body: { borrowingId: 'loan1' }, user: READER }, res);
+
+            expect(res.status.calledWith(403)).to.equal(true);
+        });
+
+        it('returns 409 with the rule message when the loan cannot be extended', async () => {
+            sinon.stub(controller.readerService, 'requestExtension')
+                .rejects(new ExtensionRequestError(409, 'An extension request is already pending for this loan'));
+            const res = fakeRes();
+
+            await controller.requestExtension({ body: { borrowingId: 'loan1' }, user: READER }, res);
+
+            expect(res.status.calledWith(409)).to.equal(true);
+            expect(res.json.calledWith({
+                message: 'An extension request is already pending for this loan'
+            })).to.equal(true);
+        });
+    });
+
+    describe('getMyExtensionRequests', () => {
+        it('returns 200 with the reader requests', async () => {
+            const rows = [{ _id: 'r1', status: 'Pending' }];
+            const list = sinon.stub(controller.readerService, 'listMyRequests').resolves(rows);
+            const res = fakeRes();
+
+            await controller.getMyExtensionRequests({ user: READER }, res);
+
+            expect(list.calledWith('reader1')).to.equal(true);
+            expect(res.status.calledWith(200)).to.equal(true);
+            expect(res.json.calledWith(rows)).to.equal(true);
+        });
+
+        it('returns 500 for an unexpected error', async () => {
+            sinon.stub(console, 'error');
+            sinon.stub(controller.readerService, 'listMyRequests').rejects(new Error('db down'));
+            const res = fakeRes();
+
+            await controller.getMyExtensionRequests({ user: READER }, res);
+
+            expect(res.status.calledWith(500)).to.equal(true);
+        });
+    });
+});
