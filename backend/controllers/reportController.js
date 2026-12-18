@@ -79,7 +79,7 @@ const getReservationReport = async (req, res) => {
         const queue = new Map(); // bookCopyID -> active count so far
         const rows = records.map(r => {
             let waitlistPosition = null;
-            if (r.status === 'Active') {
+            if (['Waiting', 'Reserved'].includes(r.status)) {
                 waitlistPosition = (queue.get(r.bookCopyID) || 0) + 1;
                 queue.set(r.bookCopyID, waitlistPosition);
             }

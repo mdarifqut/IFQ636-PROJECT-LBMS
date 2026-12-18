@@ -7,8 +7,8 @@ const reservationSchema = new mongoose.Schema(
         reservationDate: { type: Date, default: Date.now },
         status: {
             type: String,
-            enum: ['Active', 'Fulfilled', 'Cancelled', 'Expired'],
-            default: 'Active',
+            enum: ['Waiting', 'Reserved', 'Fulfilled', 'Cancelled'],
+            default: 'Waiting',
             required: true
         }
     },
