@@ -1,4 +1,3 @@
-
 const express = require('express');
 
 const { protect, authorize } = require('../middleware/authMiddleware');
@@ -12,6 +11,11 @@ const {
     rejectRequest,
     returnBook
 } = require('../controllers/borrowingController');
+
+// LBMS-46: Reservation waitlist controller.
+const {
+    getReservationWaitlist
+} = require('../controllers/reservationController');
 
 const router = express.Router();
 
@@ -28,5 +32,8 @@ router.get('/requests', authorize('Librarian'), getAllRequests);
 router.put('/requests/:id/approve', authorize('Librarian'), approveRequest);
 router.put('/requests/:id/reject', authorize('Librarian'), rejectRequest);
 router.put('/requests/:id/return', authorize('Librarian'), returnBook);
+
+// LBMS-46: View reservation waitlists.
+router.get('/waitlist', authorize('Librarian'), getReservationWaitlist);
 
 module.exports = router;
