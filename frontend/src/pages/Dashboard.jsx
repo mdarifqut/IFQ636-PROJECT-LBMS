@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';  
+import { Link } from 'react-router-dom';  
 import { useAuth } from '../context/AuthContext';
 import axiosInstance from '../axiosConfig';
 
@@ -36,6 +37,9 @@ const Dashboard = () => {
   return (
     <div className="p-6 max-w-7xl mx-auto">
       <h1 className="text-2xl font-bold mb-4">Dashboard</h1>
+  <Link to="/reports" className="inline-block mb-4 bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
+  View Reports
+</Link>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {CARDS.map(([key, label]) => (
           <div key={key} className="bg-white p-4 rounded shadow-md border">
