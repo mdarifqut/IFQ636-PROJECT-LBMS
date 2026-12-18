@@ -14,6 +14,9 @@ const RequestBook = () => {
   const [loading, setLoading] = useState(false);
   const [requestingID, setRequestingID] = useState(null);
   const [bookToRequest, setBookToRequest] = useState(null);
+  const [extensions, setExtensions] = useState([]);
+  const [extendingID, setExtendingID] = useState(null);
+  const [extensionToRequest, setExtensionToRequest] = useState(null);
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
 
@@ -72,9 +75,22 @@ const RequestBook = () => {
         err.response?.data?.message ||
         'Failed to load borrowing requests'
       );
-    } finally {
-      setLoading(false);
     }
+
+    // Load the reader's extension requests alongside the loans. Kept in a
+    // separate try/catch so a failure here doesn't hide the loans list.
+    try {
+      const extResponse = await axiosInstance.get(
+        '/api/extension-requests/my',
+        { headers: authHeaders() }
+      );
+
+      setExtensions(extResponse.data);
+    } catch (err) {
+      setExtensions([]);
+    }
+
+    setLoading(false);
   }, [isReader, user?.token, authHeaders]);
 
   useEffect(() => {
@@ -118,6 +134,34 @@ const RequestBook = () => {
     }
   };
 
+  const handleRequestExtension = async () => {
+    if (!extensionToRequest) return;
+
+    const borrowingId = extensionToRequest._id;
+    setExtensionToRequest(null);
+    setExtendingID(borrowingId);
+    setSuccess('');
+    setError('');
+
+    try {
+      await axiosInstance.post(
+        '/api/extension-requests',
+        { borrowingId },
+        { headers: authHeaders() }
+      );
+
+      setSuccess('Extension requested. A librarian will review it.');
+      await fetchMyRequests();
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+        'Failed to request extension'
+      );
+    } finally {
+      setExtendingID(null);
+    }
+  };
+
   const formatDate = (date) => {
     if (!date) return '-';
     return new Date(date).toLocaleDateString('en-AU');
@@ -137,6 +181,23 @@ const RequestBook = () => {
         return 'bg-gray-100 text-gray-800';
     }
   };
+
+  // Index the reader's extensions by loan ID. The API returns them
+  // newest-first, so the first entry for a loan is its most recent extension.
+  const extensionByLoan = {};
+  const pendingLoanIds = new Set();
+
+  for (const ext of extensions) {
+    if (!ext?.borrowingId) continue;
+
+    if (!extensionByLoan[ext.borrowingId]) {
+      extensionByLoan[ext.borrowingId] = ext;
+    }
+
+    if (ext.status === 'Pending') {
+      pendingLoanIds.add(ext.borrowingId);
+    }
+  }
 
   if (!user) {
     return (
@@ -332,44 +393,102 @@ const RequestBook = () => {
                     <th className="border p-3 text-left">Status</th>
                     <th className="border p-3 text-left">Due Date</th>
                     <th className="border p-3 text-left">Return Date</th>
+                    <th className="border p-3 text-left">Extension</th>
                   </tr>
                 </thead>
 
                 <tbody>
-                  {requests.map((request) => (
-                    <tr key={request._id}>
-                      <td className="border p-3">
-                        <div className="font-semibold">
-                          {request.book?.title || 'Book unavailable'}
-                        </div>
-                        <div className="text-sm text-gray-500">
-                          {request.bookCopyID}
-                        </div>
-                      </td>
+                  {requests.map((request) => {
+                    const ext = extensionByLoan[request._id];
+                    const hasPending = pendingLoanIds.has(request._id);
+                    const eligible =
+                      request.status === 'Approved' &&
+                      request.dueDate &&
+                      new Date(request.dueDate).getTime() >= Date.now();
 
-                      <td className="border p-3">
-                        {formatDate(request.requestDate)}
-                      </td>
+                    return (
+                      <tr key={request._id}>
+                        <td className="border p-3">
+                          <div className="font-semibold">
+                            {request.book?.title || 'Book unavailable'}
+                          </div>
+                          <div className="text-sm text-gray-500">
+                            {request.bookCopyID}
+                          </div>
+                        </td>
 
-                      <td className="border p-3">
-                        <span
-                          className={`px-2 py-1 rounded text-sm ${statusClass(
-                            request.status
-                          )}`}
-                        >
-                          {request.status}
-                        </span>
-                      </td>
+                        <td className="border p-3">
+                          {formatDate(request.requestDate)}
+                        </td>
 
-                      <td className="border p-3">
-                        {formatDate(request.dueDate)}
-                      </td>
+                        <td className="border p-3">
+                          <span
+                            className={`px-2 py-1 rounded text-sm ${statusClass(
+                              request.status
+                            )}`}
+                          >
+                            {request.status}
+                          </span>
+                        </td>
 
-                      <td className="border p-3">
-                        {formatDate(request.returnDate)}
-                      </td>
-                    </tr>
-                  ))}
+                        <td className="border p-3">
+                          {formatDate(request.dueDate)}
+                        </td>
+
+                        <td className="border p-3">
+                          {formatDate(request.returnDate)}
+                        </td>
+
+                        <td className="border p-3">
+                          {hasPending ? (
+                            <span
+                              className={`px-2 py-1 rounded text-sm ${statusClass(
+                                'Pending'
+                              )}`}
+                            >
+                              Pending
+                            </span>
+                          ) : (
+                            <div className="flex flex-col gap-2 items-start">
+                              {ext && (
+                                <div>
+                                  <span
+                                    className={`px-2 py-1 rounded text-sm ${statusClass(
+                                      ext.status
+                                    )}`}
+                                  >
+                                    {ext.status}
+                                  </span>
+                                  {ext.status === 'Approved' && ext.newDueDate && (
+                                    <div className="text-sm text-gray-500 mt-1">
+                                      New due: {formatDate(ext.newDueDate)}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+
+                              {eligible && (
+                                <button
+                                  type="button"
+                                  disabled={extendingID !== null}
+                                  onClick={() => setExtensionToRequest(request)}
+                                  className="px-3 py-2 bg-blue-600 text-white rounded disabled:opacity-50"
+                                >
+                                  {extendingID === request._id
+                                    ? 'Requesting...'
+                                    : 'Request Extension'}
+                                </button>
+                              )}
+
+                              {!ext && !eligible && (
+                                <span className="text-gray-400">-</span>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -423,6 +542,58 @@ const RequestBook = () => {
                 className="px-4 py-2 bg-blue-600 text-white rounded-lg"
               >
                 Yes, Request Book
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {extensionToRequest && (
+        <div
+          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
+          role="presentation"
+        >
+          <div
+            className="bg-white rounded-xl shadow-xl p-6 w-full max-w-md mx-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-extension-title"
+          >
+            <h2
+              id="confirm-extension-title"
+              className="text-xl font-bold mb-3"
+            >
+              Confirm Extension Request
+            </h2>
+
+            <p className="text-gray-700 mb-2">
+              Request a 14-day extension for{' '}
+              <strong>
+                {extensionToRequest.book?.title ||
+                  extensionToRequest.bookCopyID}
+              </strong>
+              ?
+            </p>
+
+            <p className="text-sm text-gray-500 mb-6">
+              Current due date: {formatDate(extensionToRequest.dueDate)}
+            </p>
+
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setExtensionToRequest(null)}
+                className="px-4 py-2 border rounded-lg"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={handleRequestExtension}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg"
+              >
+                Yes, Request Extension
               </button>
             </div>
           </div>
