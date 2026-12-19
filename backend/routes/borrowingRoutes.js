@@ -14,7 +14,8 @@ const {
 
 // LBMS-46: Reservation waitlist controller.
 const {
-    getReservationWaitlist
+    getReservationWaitlist,
+    reserveBook
 } = require('../controllers/reservationController');
 
 const router = express.Router();
@@ -26,6 +27,8 @@ router.use(protect);
 router.get('/books', authorize('Reader'), getAvailableBooks);
 router.post('/requests', authorize('Reader'), requestBook);
 router.get('/my-requests', authorize('Reader'), getMyRequests);
+
+router.post('/reservations', authorize('Reader'), reserveBook);
 
 // Librarian operations
 router.get('/requests', authorize('Librarian'), getAllRequests);

@@ -1,4 +1,3 @@
-
 const mongoose = require('mongoose');
 
 const bookSchema = new mongoose.Schema(
@@ -40,7 +39,7 @@ const bookSchema = new mongoose.Schema(
         },
         availabilityStatus: {
             type: String,
-            enum: ['Available', 'Borrowed', 'Lost', 'Damaged'],
+            enum: ['Available', 'Borrowed', 'Reserved', 'Lost', 'Damaged'],
             default: 'Available',
             required: true
         }
