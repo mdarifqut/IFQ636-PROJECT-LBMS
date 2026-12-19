@@ -175,6 +175,8 @@ const RequestBook = () => {
         return 'bg-green-100 text-green-800';
       case 'Rejected':
         return 'bg-red-100 text-red-800';
+      case 'Overdue':
+        return 'bg-red-600 text-white';
       case 'Returned':
         return 'bg-gray-100 text-gray-800';
       default:
@@ -424,10 +426,10 @@ const RequestBook = () => {
                         <td className="border p-3">
                           <span
                             className={`px-2 py-1 rounded text-sm ${statusClass(
-                              request.status
+                              request.isOverdue ? 'Overdue' : request.status
                             )}`}
                           >
-                            {request.status}
+                            {request.isOverdue ? 'Overdue' : request.status}
                           </span>
                         </td>
 

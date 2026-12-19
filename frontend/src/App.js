@@ -9,6 +9,7 @@ import BookManagement from './pages/BookManagement';
 import RequestBook from './pages/RequestBook';
 import BorrowingManagement from './pages/BorrowingManagement';
 import Dashboard from './pages/Dashboard';
+import Reports from './pages/Reports';
 
 function App() {
   return (
@@ -38,6 +39,11 @@ function App() {
           path="/dashboard"
           element={<Dashboard />}
         />
+        <Route
+          path="/reports" 
+          element={<Reports />}
+        />
+
       </Routes>
     </Router>
   );

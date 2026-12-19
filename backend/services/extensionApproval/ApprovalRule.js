@@ -1,5 +1,5 @@
 // LBMS-55: Base class for the checks run before an extension is approved
-// Design pattern: Chain of Responsibility
+// Design pattern: Chain of Responsibility / Middleware
 // Each rule checks one condition. If the check fails then chain stops and the return false. 
 // If it passes then request moves to the next rule
 // OOP: Abstraction
