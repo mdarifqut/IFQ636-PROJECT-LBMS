@@ -1,8 +1,8 @@
-
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import axiosInstance from '../axiosConfig';
 import ExtensionRequests from '../components/ExtensionRequests';
+import ReservationWaitlist from '../components/ReservationWaitlist';
 
 const BorrowingManagement = () => {
   const { user } = useAuth();
@@ -14,6 +14,7 @@ const BorrowingManagement = () => {
   const [confirmAction, setConfirmAction] = useState(null);
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
+  const [waitlistRefreshKey, setWaitlistRefreshKey] = useState(0);
 
   const isLibrarian = user?.role === 'Librarian';
 
@@ -74,6 +75,7 @@ const BorrowingManagement = () => {
       };
 
       setSuccess(messages[action]);
+      setWaitlistRefreshKey((previous) => previous + 1);
       await fetchRequests();
     } catch (err) {
       setError(
@@ -350,6 +352,9 @@ const BorrowingManagement = () => {
       )}
 
       <ExtensionRequests onChange={fetchRequests} />
+
+      {/* LBMS-46: Librarian reservation waitlist */}
+      <ReservationWaitlist refreshKey={waitlistRefreshKey} />
     </div>
   );
 };

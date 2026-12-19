@@ -1,6 +1,6 @@
-
 const Book = require('../models/Book');
 const BorrowingTransaction = require('../models/BorrowingTransaction');
+const Reservation = require('../models/Reservation');
 
 // Escape special characters used in regular expressions.
 const escapeRegex = (value) =>
@@ -32,6 +32,10 @@ const addBook = async (req, res) => {
       return res.status(400).json({
         message: 'Please provide all required book fields',
       });
+    }
+
+    if (availabilityStatus === 'Reserved') {
+      return res.status(400).json({ message: 'Reserved status is managed by the reservation workflow' });
     }
 
     const book = await Book.create({
@@ -164,12 +168,23 @@ const updateBook = async (req, res) => {
         'availabilityStatus'
       )
     ) {
+      if (updates.availabilityStatus !== book.availabilityStatus) {
+        if (updates.availabilityStatus === 'Reserved' || book.availabilityStatus === 'Reserved') {
+          return res.status(409).json({ message: 'Reserved status is managed by the reservation workflow' });
+        }
+        const activeReservation = await Reservation.exists({
+          bookCopyID: book.bookCopyID, status: { $in: ['Waiting', 'Reserved'] }
+        });
+        if (activeReservation) {
+          return res.status(409).json({ message: 'Cannot change availability while reservations are active' });
+        }
+      }
       const activeRequest = await BorrowingTransaction.exists({
         bookCopyID: book.bookCopyID,
         status: { $in: ['Pending', 'Approved'] },
       });
 
-      if (activeRequest) {
+      if (activeRequest && updates.availabilityStatus !== book.availabilityStatus) {
         return res.status(409).json({
           message:
             'Cannot manually change availability while a borrowing request or loan is active',
@@ -177,9 +192,9 @@ const updateBook = async (req, res) => {
       }
     }
 
-    const updatedBook = await Book.findByIdAndUpdate(
-      req.params.id,
-      { $set: updates },
+    const updatedBook = await Book.findOneAndUpdate(
+      { _id: book._id, __v: book.__v },
+      { $set: updates, $inc: { __v: 1 } },
       {
         new: true,
         runValidators: true,
@@ -187,8 +202,8 @@ const updateBook = async (req, res) => {
     );
 
     if (!updatedBook) {
-      return res.status(404).json({
-        message: 'Book not found',
+      return res.status(409).json({
+        message: 'Book changed; please retry',
       });
     }
 
@@ -231,7 +246,7 @@ const deleteBook = async (req, res) => {
       });
     }
 
-    if (book.availabilityStatus === 'Borrowed') {
+    if (['Borrowed', 'Reserved'].includes(book.availabilityStatus)) {
       return res.status(409).json({
         message: 'Cannot delete a borrowed book',
       });
@@ -249,7 +264,14 @@ const deleteBook = async (req, res) => {
       });
     }
 
-    await book.deleteOne();
+    const reservationHistory = await Reservation.exists({ bookCopyID: book.bookCopyID });
+    if (reservationHistory) {
+      return res.status(409).json({ message: 'Cannot delete a book with reservation history' });
+    }
+    const deleted = await Book.deleteOne({ _id: book._id, __v: book.__v });
+    if (!deleted.deletedCount) {
+      return res.status(409).json({ message: 'Book changed; please retry' });
+    }
 
     return res.status(200).json({
       message: 'Book deleted successfully',

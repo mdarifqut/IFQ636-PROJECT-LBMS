@@ -1,13 +1,17 @@
-
 const mongoose = require('mongoose');
 const Book = require('../models/Book');
 const BorrowingTransaction = require('../models/BorrowingTransaction');
+const Reservation = require('../models/Reservation');
+const ReservationWorkflowService = require('../services/reservation/ReservationWorkflowService');
+const workflow = new ReservationWorkflowService({ Book, Reservation, BorrowingTransaction });
 const { isOverdue } = require('../services/overdueService');
 
-const ACTIVE_STATUSES = ['Pending', 'Approved'];
 const LOAN_DAYS = 14;
 
 const handleError = (res, error) => {
+    if (error.statusCode) {
+        return res.status(error.statusCode).json({ message: error.message });
+    }
     if (error.code === 11000) {
         return res.status(409).json({
             message: 'This book already has an active borrowing request or loan'
@@ -32,7 +36,7 @@ const escapeRegex = (value) =>
     value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // GET /api/borrowing/books?search=
-// LBMS-12: Reader searches available books.
+// LBMS-12 / LBMS-57: Reader searches catalogue.
 const getAvailableBooks = async (req, res) => {
     try {
         const search = String(req.query.search || '').trim();
@@ -43,7 +47,7 @@ const getAvailableBooks = async (req, res) => {
             });
         }
 
-        const filter = { availabilityStatus: 'Available' };
+        const filter = { availabilityStatus: { $in: ['Available', 'Borrowed', 'Reserved'] } };
 
         if (search) {
             filter.$or = ['title', 'author', 'isbn', 'bookCopyID']
@@ -60,17 +64,8 @@ const getAvailableBooks = async (req, res) => {
             .limit(100)
             .lean();
 
-        const activeRequests = await BorrowingTransaction.find({
-            bookCopyID: { $in: books.map(book => book.bookCopyID) },
-            status: { $in: ACTIVE_STATUSES }
-        }).select('bookCopyID').lean();
-
-        const reserved = new Set(
-            activeRequests.map(request => request.bookCopyID)
-        );
-
         return res.status(200).json(
-            books.filter(book => !reserved.has(book.bookCopyID))
+            await workflow.catalogue(books, req.user._id)
         );
 
     } catch (error) {
@@ -90,38 +85,17 @@ const requestBook = async (req, res) => {
             });
         }
 
-        const book = await Book.findOne({
-            bookCopyID: bookCopyID.trim()
-        });
-
-        if (!book) {
-            return res.status(404).json({
-                message: 'Book not found'
+        const session = await mongoose.startSession();
+        let transaction;
+        try {
+            await session.withTransaction(async () => {
+                transaction = await workflow.request(
+                    bookCopyID.trim(), req.user._id, session
+                );
             });
+        } finally {
+            await session.endSession();
         }
-
-        if (book.availabilityStatus !== 'Available') {
-            return res.status(409).json({
-                message: 'Book is not available'
-            });
-        }
-
-        const existing = await BorrowingTransaction.findOne({
-            bookCopyID: book.bookCopyID,
-            status: { $in: ACTIVE_STATUSES }
-        });
-
-        if (existing) {
-            return res.status(409).json({
-                message: 'Book already has an active request or loan'
-            });
-        }
-
-        const transaction = await BorrowingTransaction.create({
-            bookCopyID: book.bookCopyID,
-            readerID: req.user._id,
-            status: 'Pending'
-        });
 
         return res.status(201).json({
             message: 'Borrowing request submitted successfully',
@@ -218,20 +192,16 @@ const approveRequest = async (req, res) => {
                 throw error;
             }
 
-            const book = await Book.findOneAndUpdate(
-                {
-                    bookCopyID: request.bookCopyID,
-                    availabilityStatus: 'Available'
-                },
-                { $set: { availabilityStatus: 'Borrowed' } },
-                { new: true, session }
+            const book = await workflow.lockBook(request.bookCopyID, session);
+            const reservation = await workflow.assertBorrowingPriority(
+                book, request.readerID, session
             );
-
-            if (!book) {
-                const error = new Error('Book is no longer available');
-                error.statusCode = 409;
-                throw error;
-            }
+            await Book.updateOne(
+                { _id: book._id },
+                { $set: { availabilityStatus: 'Borrowed' } },
+                { session, runValidators: true }
+            );
+            await workflow.fulfill(reservation, session);
 
             const now = new Date();
             const dueDate = new Date(now);
@@ -335,20 +305,13 @@ const returnBook = async (req, res) => {
                 throw error;
             }
 
-            const book = await Book.findOneAndUpdate(
-                {
-                    bookCopyID: request.bookCopyID,
-                    availabilityStatus: 'Borrowed'
-                },
-                { $set: { availabilityStatus: 'Available' } },
-                { new: true, session }
-            );
-
-            if (!book) {
+            const book = await workflow.lockBook(request.bookCopyID, session);
+            if (book.availabilityStatus !== 'Borrowed') {
                 const error = new Error('Borrowed book not found');
                 error.statusCode = 409;
                 throw error;
             }
+            const reservation = await workflow.allocateReturnedBook(book, session);
 
             const updated = await BorrowingTransaction.findOneAndUpdate(
                 { _id: request._id, status: 'Approved' },
@@ -367,12 +330,15 @@ const returnBook = async (req, res) => {
                 throw error;
             }
 
-            result = updated;
+            result = { transaction: updated, reserved: Boolean(reservation) };
         });
 
         return res.status(200).json({
-            message: 'Book returned successfully',
-            transaction: result
+            message: result.reserved
+                ? 'Book returned and reserved for the first reader in the waitlist'
+                : 'Book returned successfully',
+            transaction: result.transaction,
+            reserved: result.reserved
         });
 
     } catch (error) {
