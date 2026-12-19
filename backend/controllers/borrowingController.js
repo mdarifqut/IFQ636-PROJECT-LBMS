@@ -2,6 +2,7 @@
 const mongoose = require('mongoose');
 const Book = require('../models/Book');
 const BorrowingTransaction = require('../models/BorrowingTransaction');
+const { isOverdue } = require('../services/overdueService');
 
 const ACTIVE_STATUSES = ['Pending', 'Approved'];
 const LOAN_DAYS = 14;
@@ -150,7 +151,8 @@ const getMyRequests = async (req, res) => {
 
         const result = requests.map(request => ({
             ...request,
-            book: bookMap.get(request.bookCopyID) || null
+            book: bookMap.get(request.bookCopyID) || null,
+            isOverdue: isOverdue(request)
         }));
 
         return res.status(200).json(result);
@@ -180,7 +182,8 @@ const getAllRequests = async (req, res) => {
 
         const result = requests.map(request => ({
             ...request,
-            book: bookMap.get(request.bookCopyID) || null
+            book: bookMap.get(request.bookCopyID) || null,
+            isOverdue: isOverdue(request)
         }));
 
         return res.status(200).json(result);
