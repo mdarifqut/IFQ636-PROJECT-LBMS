@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import axiosInstance from '../axiosConfig';
@@ -45,7 +44,7 @@ const RequestBook = () => {
     } catch (err) {
       setError(
         err.response?.data?.message ||
-        'Failed to load available books'
+        'Failed to load book catalogue'
       );
     } finally {
       setLoading(false);
@@ -91,27 +90,29 @@ const RequestBook = () => {
     fetchAvailableBooks(search);
   };
 
-  const handleRequest = async (bookCopyID) => {
+  const handleRequest = async (bookCopyID, reserve = false) => {
     setRequestingID(bookCopyID);
     setError('');
     setSuccess('');
 
     try {
-      await axiosInstance.post(
-        '/api/borrowing/requests',
+      const response = await axiosInstance.post(
+        reserve ? '/api/borrowing/reservations' : '/api/borrowing/requests',
         { bookCopyID },
         { headers: authHeaders() }
       );
 
       setSuccess(
-        'Borrowing request submitted successfully. Waiting for Librarian approval.'
+        reserve
+          ? `Reservation submitted. Your waitlist position is ${response.data.waitlistPosition}.`
+          : 'Borrowing request submitted successfully. Waiting for Librarian approval.'
       );
 
       await fetchAvailableBooks(search);
     } catch (err) {
       setError(
         err.response?.data?.message ||
-        'Failed to submit borrowing request'
+        (reserve ? 'Failed to reserve book' : 'Failed to submit borrowing request')
       );
     } finally {
       setRequestingID(null);
@@ -165,8 +166,8 @@ const RequestBook = () => {
       </h1>
 
       <p className="text-gray-600 mb-6">
-        Search available books, submit borrowing requests,
-        and track your borrowed books.
+        Search the catalogue, request available books, reserve borrowed books,
+        and track your borrowing requests.
       </p>
 
       <div className="flex gap-3 border-b mb-6">
@@ -183,7 +184,7 @@ const RequestBook = () => {
               : 'text-gray-600'
           }`}
         >
-          Available Books
+          Book Catalogue
         </button>
 
         <button
@@ -250,14 +251,14 @@ const RequestBook = () => {
           </form>
 
           <h2 className="text-xl font-semibold mb-4">
-            Available Books
+            Book Catalogue
           </h2>
 
           {loading ? (
             <p>Loading books...</p>
           ) : books.length === 0 ? (
             <p className="text-gray-500">
-              No available books found.
+              No matching books found.
             </p>
           ) : (
             <div className="overflow-x-auto">
@@ -268,6 +269,7 @@ const RequestBook = () => {
                     <th className="border p-3 text-left">Author</th>
                     <th className="border p-3 text-left">ISBN</th>
                     <th className="border p-3 text-left">Book Copy ID</th>
+                    <th className="border p-3 text-left">Availability</th>
                     <th className="border p-3 text-left">Action</th>
                   </tr>
                 </thead>
@@ -282,16 +284,54 @@ const RequestBook = () => {
                         {book.bookCopyID}
                       </td>
                       <td className="border p-3">
-                        <button
-                          type="button"
-                          disabled={requestingID !== null}
-                          onClick={() => setBookToRequest(book)}
-                          className="px-3 py-2 bg-blue-600 text-white rounded disabled:opacity-50"
-                        >
-                          {requestingID === book.bookCopyID
-                            ? 'Requesting...'
-                            : 'Request Book'}
-                        </button>
+                        <span className={`px-2 py-1 rounded text-sm ${
+                          book.availabilityStatus === 'Available'
+                            ? 'bg-green-100 text-green-800'
+                            : book.availabilityStatus === 'Reserved'
+                              ? 'bg-blue-100 text-blue-800'
+                              : 'bg-yellow-100 text-yellow-800'
+                        }`}>
+                          {book.hasPendingRequest ? 'Request Pending' : book.availabilityStatus}
+                        </span>
+                        {book.reservedForMe && (
+                          <div className="text-sm text-green-700 font-semibold mt-1">
+                            Reserved for you
+                          </div>
+                        )}
+                        {book.availabilityStatus === 'Reserved' && !book.reservedForMe && (
+                          <div className="text-sm text-gray-600 mt-1">
+                            Reserved for another reader
+                          </div>
+                        )}
+                        {book.reservationStatus === 'Waiting' && (
+                          <div className="text-sm text-gray-600 mt-1">
+                            <div>Your reservation: Waiting</div>
+                            <div>Waitlist position: {book.waitlistPosition}</div>
+                          </div>
+                        )}
+                      </td>
+                      <td className="border p-3">
+                        {(book.canBorrow || book.canReserve) ? (
+                          <button
+                            type="button"
+                            disabled={requestingID !== null}
+                            onClick={() => setBookToRequest(book)}
+                            className={`px-3 py-2 text-white rounded disabled:opacity-50 ${
+                              book.canReserve ? 'bg-indigo-600' : 'bg-blue-600'
+                            }`}
+                          >
+                            {requestingID === book.bookCopyID
+                              ? 'Submitting...'
+                              : book.canReserve ? 'Reserve Book' : 'Request Book'}
+                          </button>
+                        ) : (
+                          <span className="text-sm text-gray-500">
+                            {book.isBorrowedByMe ? 'Borrowed by you'
+                              : book.reservationStatus === 'Waiting' ? 'Already on waitlist'
+                              : book.hasPendingRequest ? 'Awaiting approval'
+                              : 'Unavailable'}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -394,16 +434,18 @@ const RequestBook = () => {
               id="confirm-request-title"
               className="text-xl font-bold mb-3"
             >
-              Confirm Book Request
+              {bookToRequest.canReserve ? 'Confirm Reservation' : 'Confirm Book Request'}
             </h2>
 
             <p className="text-gray-700 mb-2">
-              Are you sure you want to request
+              Are you sure you want to {bookToRequest.canReserve ? 'reserve' : 'request'}
               <strong> {bookToRequest.title}</strong>?
             </p>
 
             <p className="text-sm text-gray-500 mb-6">
-              Your request will be sent to the librarian for approval.
+              {bookToRequest.canReserve
+                ? 'You will join the waitlist for this physical book copy.'
+                : 'Your request will be sent to the librarian for approval.'}
             </p>
 
             <div className="flex justify-end gap-3">
@@ -419,12 +461,13 @@ const RequestBook = () => {
                 type="button"
                 onClick={() => {
                   const bookCopyID = bookToRequest.bookCopyID;
+                  const reserve = bookToRequest.canReserve;
                   setBookToRequest(null);
-                  handleRequest(bookCopyID);
+                  handleRequest(bookCopyID, reserve);
                 }}
                 className="px-4 py-2 bg-blue-600 text-white rounded-lg"
               >
-                Yes, Request Book
+                {bookToRequest.canReserve ? 'Yes, Reserve Book' : 'Yes, Request Book'}
               </button>
             </div>
           </div>
