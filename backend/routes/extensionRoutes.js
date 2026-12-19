@@ -5,7 +5,9 @@ const { protect, authorize } = require('../middleware/authMiddleware');
 const {
     getExtensionRequests,
     approveExtension,
-    rejectExtension
+    rejectExtension,
+    requestExtension,
+    getMyExtensionRequests
 } = require('../controllers/extensionRequestController');
 
 const router = express.Router();
@@ -14,7 +16,7 @@ const router = express.Router();
 router.get('/', protect, authorize('Librarian'), getExtensionRequests);
 router.put('/:id/approve', protect, authorize('Librarian'), approveExtension);
 router.put('/:id/reject', protect, authorize('Librarian'), rejectExtension);
-
-// LBMS-42 Reader to be added here
+router.post('/', protect, authorize('Reader'), requestExtension);
+router.get('/my', protect, authorize('Reader'), getMyExtensionRequests);
 
 module.exports = router;

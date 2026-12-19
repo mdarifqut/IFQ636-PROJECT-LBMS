@@ -10,11 +10,21 @@ const ExtensionRequestError = require(
 const buildApprovalChain = require(
     '../services/extensionApproval/buildApprovalChain'
 );
+const ReaderExtensionService = require(
+    '../services/extensionApproval/ReaderExtensionService'
+);
 
 const service = new ExtensionApprovalService({
     ExtensionRequest,
     BorrowingTransaction,
     Book,
+    approvalChain: buildApprovalChain()
+});
+
+// LBMS-53 Reader side uses the same approval rules as the Librarian
+const readerService = new ReaderExtensionService({
+    ExtensionRequest,
+    BorrowingTransaction,
     approvalChain: buildApprovalChain()
 });
 
@@ -82,10 +92,41 @@ const rejectExtension = async (req, res) => {
     }
 };
 
+// POST /api/extension-requests  body: { borrowingId }
+// LBMS-53 Reader requests an extension for an active loaned book that's not over due.
+const requestExtension = async (req, res) => {
+    try {
+        const request = await readerService.requestExtension(
+            req.body?.borrowingId,
+            req.user._id
+        );
+        return res.status(201).json({
+            message: 'Extension requested',
+            extensionRequest: request
+        });
+    } catch (error) {
+        return sendError(res, error);
+    }
+};
+
+// GET /api/extension-requests/my
+// LBMS-53: Reader views their own extension requests
+const getMyExtensionRequests = async (req, res) => {
+    try {
+        const requests = await readerService.listMyRequests(req.user._id);
+        return res.status(200).json(requests);
+    } catch (error) {
+        return sendError(res, error);
+    }
+};
+
 module.exports = {
     getExtensionRequests,
     approveExtension,
     rejectExtension,
-    // exposed so unit tests can stub the service
-    service
+    requestExtension,
+    getMyExtensionRequests,
+    // exposed so unit tests can stub the services
+    service,
+    readerService
 };
