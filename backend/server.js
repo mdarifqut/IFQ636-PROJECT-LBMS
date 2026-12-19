@@ -27,6 +27,7 @@ app.use('/api/books', require('./routes/bookRoutes'));
 app.use('/api/borrowing', require('./routes/borrowingRoutes'));
 app.use('/api/dashboard', require('./routes/dashboardRoutes'));
 app.use('/api/reports', require('./routes/reportRoutes'));
+app.use('/api/overdue', require('./routes/overdueRoutes'));
 
 app.use('/api/extension-requests', require('./routes/extensionRoutes'));
 //app.use('/api/tasks', require('./routes/taskRoutes'));
