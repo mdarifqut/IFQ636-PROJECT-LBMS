@@ -5,6 +5,8 @@ import axiosInstance from '../axiosConfig';
 const fmt = (d) => (d ? new Date(d).toLocaleDateString('en-AU') : '—');
 const bookCell = (r) => `${r.book.title} (${r.book.bookCopyID})`;
 
+// Display only: columns and labels for the table. The backend (ReportService)
+// chooses the report strategy from the type in the URL.
 const REPORTS = {
   borrowing: {
     label: 'Borrowing Report',
